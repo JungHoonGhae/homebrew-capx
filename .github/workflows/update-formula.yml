@@ -1,0 +1,62 @@
+name: Update Formula
+
+on:
+  repository_dispatch:
+    types: [update-formula]
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update formula
+        env:
+          VERSION: ${{ github.event.client_payload.version }}
+          SHA_AARCH64_APPLE: ${{ github.event.client_payload.aarch64_apple_sha256 }}
+          SHA_X86_64_APPLE: ${{ github.event.client_payload.x86_64_apple_sha256 }}
+          SHA_X86_64_LINUX: ${{ github.event.client_payload.x86_64_linux_sha256 }}
+        run: |
+          cat > Formula/capx.rb << RUBY
+          class Capx < Formula
+            desc "Unofficial CLI for Capacities.io"
+            homepage "https://github.com/JungHoonGhae/capx"
+            version "${VERSION}"
+            license "MIT"
+
+            on_macos do
+              if Hardware::CPU.arm?
+                url "https://github.com/JungHoonGhae/capx/releases/download/v${VERSION}/capx-aarch64-apple-darwin.tar.gz"
+                sha256 "${SHA_AARCH64_APPLE}"
+              else
+                url "https://github.com/JungHoonGhae/capx/releases/download/v${VERSION}/capx-x86_64-apple-darwin.tar.gz"
+                sha256 "${SHA_X86_64_APPLE}"
+              end
+            end
+
+            on_linux do
+              url "https://github.com/JungHoonGhae/capx/releases/download/v${VERSION}/capx-x86_64-unknown-linux-gnu.tar.gz"
+              sha256 "${SHA_X86_64_LINUX}"
+            end
+
+            def install
+              bin.install "capx"
+            end
+
+            test do
+              assert_match "capx", shell_output("#{bin}/capx --version")
+            end
+          end
+          RUBY
+          sed -i 's/^          //' Formula/capx.rb
+      - name: Commit and push
+        env:
+          VERSION: ${{ github.event.client_payload.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Formula/capx.rb
+          git commit -m "Update capx to ${VERSION}"
+          git push
